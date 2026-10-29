@@ -6,6 +6,7 @@ import { APP_CONFIG } from '../../config/config.module';
 import type { AppConfig, OperatorCredential } from '../../config/environment';
 import { unauthorizedError } from '../../common/errors/api-error';
 import { AppLogger } from '../../common/logging/app-logger.service';
+import { RATE_LIMITS, RateLimitService } from '../../common/rate-limit/rate-limit.service';
 
 /** The operator resolved from the request, attached for the controller to attribute actions to. */
 export interface AuthenticatedOperator {
@@ -39,14 +40,25 @@ export class AdminAuthGuard implements CanActivate {
   constructor(
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     private readonly logger: AppLogger,
+    private readonly rateLimit: RateLimitService,
   ) {}
 
-  canActivate(context: ExecutionContext): boolean {
+  async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<Request>();
     const presented = readBearerToken(request.header('authorization'));
 
     if (!presented) {
       throw unauthorizedError('an operator token is required');
+    }
+
+    // An address that has used up its failures is refused before the token is
+    // even compared, the right token included. Otherwise a guessing run would
+    // still learn the moment it hit, which is the one thing the limit exists
+    // to deny it.
+    const ip = request.ip ?? 'unknown';
+    const rule = RATE_LIMITS.adminAuthFailPerIp;
+    if ((await this.rateLimit.peek(rule, ip)) >= rule.limit) {
+      await this.rateLimit.consume(rule, ip);
     }
 
     const operator = this.match(presented);
@@ -58,6 +70,7 @@ export class AdminAuthGuard implements CanActivate {
         path: request.path,
         ip: request.ip,
       });
+      await this.rateLimit.consume(rule, ip);
       throw unauthorizedError('unknown operator token');
     }
 

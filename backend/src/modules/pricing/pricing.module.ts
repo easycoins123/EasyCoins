@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 
+import { RateLimitService } from '../../common/rate-limit/rate-limit.service';
 import { CreatorCodesService } from './creator-codes.service';
 import { FirstOrderService } from './first-order.service';
 import { LadderService } from './ladder.service';
@@ -16,7 +17,13 @@ import { StorefrontController } from './storefront.controller';
  */
 @Module({
   controllers: [PricingAdminController, StorefrontController, SitemapController],
-  providers: [PricingConfigService, LadderService, FirstOrderService, CreatorCodesService],
+  providers: [
+    PricingConfigService,
+    LadderService,
+    FirstOrderService,
+    CreatorCodesService,
+    RateLimitService,
+  ],
   exports: [PricingConfigService, LadderService, FirstOrderService, CreatorCodesService],
 })
 export class PricingModule {}

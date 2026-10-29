@@ -113,4 +113,12 @@ export const RATE_LIMITS = {
   /** A reset sends mail to somebody, so per-address is the abuse that matters. */
   passwordResetPerEmail: { name: 'auth:reset:email', limit: 3, windowSeconds: 60 * 60 },
   passwordResetPerIp: { name: 'auth:reset:ip', limit: 20, windowSeconds: 60 * 60 },
+
+  /**
+   * Wrong operator tokens. Only failures count, so an operator working a shift
+   * never spends this budget. A 32-character token is not guessable anyway; the
+   * point is that a leaked list of candidate tokens cannot be tried at speed,
+   * and that a guessing run is loud in the logs instead of silent.
+   */
+  adminAuthFailPerIp: { name: 'admin:auth-fail:ip', limit: 10, windowSeconds: 15 * 60 },
 } as const satisfies Record<string, RateLimitRule>;

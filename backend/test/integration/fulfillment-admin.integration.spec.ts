@@ -135,6 +135,23 @@ describe('fulfillment and the operator API', () => {
       await asOperator('get', '/admin/fulfillments', YUVAL).expect(200);
       await asOperator('get', '/admin/fulfillments', DEKEL).expect(200);
     });
+
+    it('locks an address out after ten wrong tokens, the right token included', async () => {
+      const wrong = 'wrong-operator-token-0123456789abcdef-xyz';
+      for (let attempt = 0; attempt < 10; attempt += 1) {
+        await asOperator('get', '/admin/fulfillments', wrong).expect(401);
+      }
+
+      await asOperator('get', '/admin/fulfillments', wrong).expect(429);
+      // A guessing run that finally hits must not be told so.
+      await asOperator('get', '/admin/fulfillments', YUVAL).expect(429);
+    });
+
+    it('does not spend the failure budget on successful requests', async () => {
+      for (let attempt = 0; attempt < 15; attempt += 1) {
+        await asOperator('get', '/admin/fulfillments', YUVAL).expect(200);
+      }
+    });
   });
 
   describe('the queue', () => {
