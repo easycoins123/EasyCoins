@@ -102,6 +102,16 @@ export interface AppConfig {
    */
   readonly operators: readonly OperatorCredential[];
 
+  /**
+   * The Telegram chat operators are alerted in. Alerts are off unless both are
+   * set. A half-configured pair is off too, rather than a refusal to boot: the
+   * shop must not go down because a phone would not buzz.
+   */
+  readonly telegramBotToken?: string;
+  readonly telegramChatId?: string;
+  /** Origin of the operator panel, for the link inside an alert. */
+  readonly adminBaseUrl?: string;
+
   readonly logLevel: LogLevel;
   readonly requestBodyLimit: string;
 }
@@ -303,6 +313,9 @@ export function validateEnvironment(source: NodeJS.ProcessEnv = process.env): Ap
     housekeepingIntervalSeconds,
     cronSecret: source.CRON_SECRET || undefined,
     operators,
+    telegramBotToken: source.TELEGRAM_BOT_TOKEN?.trim() || undefined,
+    telegramChatId: source.TELEGRAM_CHAT_ID?.trim() || undefined,
+    adminBaseUrl: source.ADMIN_BASE_URL?.trim().replace(/\/+$/, '') || undefined,
     logLevel,
     requestBodyLimit,
   };

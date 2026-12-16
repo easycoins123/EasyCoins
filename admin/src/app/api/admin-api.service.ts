@@ -28,6 +28,8 @@ export interface QueueJob {
   readonly method: string;
   readonly operatorId: string | null;
   readonly createdAt: string;
+  /** When the customer said the card is listed. Null until they do. */
+  readonly readyAt: string | null;
   readonly customerInstruction: (TradePlan & { playerName: string; kind: string }) | null;
   readonly failureReason: { he?: string; en?: string } | null;
   readonly order: {
@@ -44,11 +46,13 @@ export interface QueueJob {
     readonly displayVariant: Record<string, string>;
     readonly quantity: number;
     readonly fulfillmentMethod: string;
+    readonly platform: { readonly name: Record<string, string> };
   };
 }
 
 export interface Stats {
   readonly open: number;
+  readonly ready: number;
   readonly waitingOnCustomer: number;
   readonly overdue: number;
   readonly failed: number;
@@ -71,6 +75,10 @@ export class AdminApi {
 
   stats(): Observable<Stats> {
     return this.get<Stats>('/stats');
+  }
+
+  testAlert(): Observable<{ configured: boolean; sent: boolean }> {
+    return this.post('/alerts/test', {});
   }
 
   queue(filters: {

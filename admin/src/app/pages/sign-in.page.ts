@@ -1,7 +1,7 @@
 import { Component, inject, signal } from '@angular/core';
 import { NgIf } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 
 import { AdminApi } from '../api/admin-api.service';
 import { TokenStore } from '../auth/token.store';
@@ -73,6 +73,7 @@ export class SignInPage {
   private readonly api = inject(AdminApi);
   private readonly tokens = inject(TokenStore);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
 
   token = '';
   readonly busy = signal(false);
@@ -90,7 +91,9 @@ export class SignInPage {
     this.api.stats().subscribe({
       next: () => {
         this.busy.set(false);
-        void this.router.navigate(['/']);
+        // The router only resolves paths inside the panel, so this cannot be
+        // used to send an operator to another site.
+        void this.router.navigateByUrl(this.route.snapshot.queryParamMap.get('next') ?? '/');
       },
       error: (error: Error) => {
         // A rejected token must not stay stored, or the next page load looks

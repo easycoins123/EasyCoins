@@ -94,10 +94,12 @@ export class FulfillmentService {
   ) {}
 
   /**
-   * The operator queue: open jobs, oldest first.
+   * The operator queue: cards ready to buy first, then everything else open,
+   * each oldest first.
    *
-   * Oldest first rather than newest, because the customer who has waited
-   * longest is the one closest to asking for their money back.
+   * Ready jobs lead because they are the only ones where a customer is waiting
+   * on us right now. Oldest first rather than newest, because the customer who
+   * has waited longest is the one closest to asking for their money back.
    */
   async queue(filters: QueueFilters) {
     const where: Prisma.FulfillmentWhereInput = {};
@@ -123,10 +125,15 @@ export class FulfillmentService {
       where.estimatedReadyAt = { lt: new Date() };
     }
 
+    // `readyAt` outlives READY, so it only orders views of work still open.
+    const byWait = !filters.orderId && (!filters.status || filters.status === 'READY');
+
     const [rows, total] = await Promise.all([
       this.prisma.fulfillment.findMany({
         where,
-        orderBy: { createdAt: 'asc' },
+        orderBy: byWait
+          ? [{ readyAt: { sort: 'asc', nulls: 'last' } }, { createdAt: 'asc' }]
+          : { createdAt: 'asc' },
         take: filters.limit,
         skip: filters.offset,
         include: {
@@ -153,6 +160,7 @@ export class FulfillmentService {
               displayVariant: true,
               quantity: true,
               fulfillmentMethod: true,
+              platform: { select: { name: true } },
             },
           },
         },
@@ -168,7 +176,7 @@ export class FulfillmentService {
       where: { id: fulfillmentId },
       include: {
         order: true,
-        orderItem: true,
+        orderItem: { include: { platform: { select: { name: true } } } },
         events: { orderBy: { createdAt: 'asc' } },
       },
     });
@@ -186,6 +194,9 @@ export class FulfillmentService {
    * The `operatorId: null` predicate is the whole mechanism: whoever's UPDATE
    * lands first gets the job, and the second operator is told so rather than
    * silently taking it over and doing the work twice.
+   *
+   * A READY job keeps its status: the customer's card is still listed, and the
+   * claim only says who is buying it.
    */
   async claim(fulfillmentId: string, operator: Operator): Promise<Fulfillment> {
     const claimed = await this.prisma.fulfillment.updateMany({
@@ -198,6 +209,15 @@ export class FulfillmentService {
     });
 
     if (claimed.count !== 1) {
+      const ready = await this.prisma.fulfillment.updateMany({
+        where: { id: fulfillmentId, operatorId: null, status: 'READY' },
+        data: { operatorId: operator.name },
+      });
+      if (ready.count === 1) {
+        await this.record(fulfillmentId, 'CLAIMED', 'READY', 'READY', operator, null);
+        return this.prisma.fulfillment.findUniqueOrThrow({ where: { id: fulfillmentId } });
+      }
+
       const existing = await this.prisma.fulfillment.findUnique({ where: { id: fulfillmentId } });
 
       if (!existing) {
@@ -227,7 +247,16 @@ export class FulfillmentService {
     });
 
     if (released.count !== 1) {
-      throw conflictError('only the operator holding a processing job can release it', 'NOT_HOLDER');
+      const ready = await this.prisma.fulfillment.updateMany({
+        where: { id: fulfillmentId, operatorId: operator.name, status: 'READY' },
+        data: { operatorId: null },
+      });
+      if (ready.count === 1) {
+        await this.record(fulfillmentId, 'RELEASED', 'READY', 'READY', operator, null);
+        return this.prisma.fulfillment.findUniqueOrThrow({ where: { id: fulfillmentId } });
+      }
+
+      throw conflictError('only the operator holding a job can release it', 'NOT_HOLDER');
     }
 
     await this.record(fulfillmentId, 'RELEASED', 'PROCESSING', 'PENDING', operator, null);
@@ -481,7 +510,7 @@ export class FulfillmentService {
 
       const claimed = await this.prisma.fulfillment.updateMany({
         where: { id: job.id, status: 'WAITING_FOR_CUSTOMER' },
-        data: { status: 'READY' },
+        data: { status: 'READY', readyAt: new Date() },
       });
 
       if (claimed.count !== 1) {
@@ -516,7 +545,15 @@ export class FulfillmentService {
 
     const claimed = await this.prisma.fulfillment.updateMany({
       where: { id: fulfillmentId, status: fulfillment.status },
-      data: { status: 'PENDING', operatorId: null, failureReason: Prisma.DbNull },
+      data: {
+        status: 'PENDING',
+        operatorId: null,
+        failureReason: Prisma.DbNull,
+        // A second attempt is listed, waited on and alerted from scratch.
+        readyAt: null,
+        readyAlertedAt: null,
+        lateAlertedAt: null,
+      },
     });
 
     if (claimed.count !== 1) {

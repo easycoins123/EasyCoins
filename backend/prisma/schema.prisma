@@ -784,6 +784,11 @@ model Fulfillment {
   customerInstruction Json?             @map("customer_instruction")
   failureReason       Json?             @map("failure_reason")
   operatorId          String?           @map("operator_id")
+  /// When the customer said the card is listed: the moment the wait became ours.
+  readyAt             DateTime?         @map("ready_at")
+  /// Set when the operators' phones were told, so each alert goes out once.
+  readyAlertedAt      DateTime?         @map("ready_alerted_at")
+  lateAlertedAt       DateTime?         @map("late_alerted_at")
   createdAt           DateTime          @default(now()) @map("created_at")
   updatedAt           DateTime          @updatedAt @map("updated_at")
 

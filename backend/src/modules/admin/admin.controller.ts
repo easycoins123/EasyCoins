@@ -14,6 +14,7 @@ import type { Request } from 'express';
 
 import { PrismaService } from '../../database/prisma.service';
 import { FulfillmentService } from '../fulfillment/fulfillment.service';
+import { OperatorAlertService } from '../fulfillment/operator-alert.service';
 import { planCoinTrades } from '../fulfillment/coin-trade';
 import { AdminAuthGuard } from './admin-auth.guard';
 import {
@@ -41,6 +42,7 @@ export class AdminController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly fulfillment: FulfillmentService,
+    private readonly alerts: OperatorAlertService,
   ) {}
 
   /** Numbers for the dashboard: what is waiting, what is late, what came in today. */
@@ -49,13 +51,14 @@ export class AdminController {
     const startOfToday = new Date();
     startOfToday.setHours(0, 0, 0, 0);
 
-    const [open, waitingOnCustomer, overdue, failed, deliveredToday, revenueToday] =
+    const [open, ready, waitingOnCustomer, overdue, failed, deliveredToday, revenueToday] =
       await Promise.all([
         this.prisma.fulfillment.count({ where: { status: { in: ['PENDING', 'PROCESSING'] } } }),
+        this.prisma.fulfillment.count({ where: { status: 'READY' } }),
         this.prisma.fulfillment.count({ where: { status: 'WAITING_FOR_CUSTOMER' } }),
         this.prisma.fulfillment.count({
           where: {
-            status: { in: ['PENDING', 'PROCESSING', 'WAITING_FOR_CUSTOMER'] },
+            status: { in: ['PENDING', 'PROCESSING', 'WAITING_FOR_CUSTOMER', 'READY'] },
             estimatedReadyAt: { lt: new Date() },
           },
         }),
@@ -74,6 +77,7 @@ export class AdminController {
 
     return {
       open,
+      ready,
       waitingOnCustomer,
       overdue,
       failed,
@@ -84,7 +88,22 @@ export class AdminController {
     };
   }
 
-  /** The work queue, oldest first. */
+  /**
+   * Sends a test alert to the operators' chat.
+   *
+   * Reports the outcome in the body rather than as an error: "not configured"
+   * and "Telegram said no" are answers to the question, not failures of it.
+   */
+  @Post('alerts/test')
+  @HttpCode(200)
+  async testAlert(@Req() request: Request) {
+    return {
+      configured: this.alerts.isConfigured,
+      sent: await this.alerts.sendTest(operatorOf(request).name),
+    };
+  }
+
+  /** The work queue: ready to buy first, then oldest first. */
   @Get('fulfillments')
   async queue(@Query() query: QueueQueryDto) {
     const { rows, total } = await this.fulfillment.queue({

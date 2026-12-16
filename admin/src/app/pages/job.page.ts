@@ -55,7 +55,13 @@ import { MoneyPipe } from '../ui/money.pipe';
         </div>
 
         <h2>לרכישה מהמרקט</h2>
-        <p class="player">{{ ins.playerName }}</p>
+        <p class="player">
+          {{ ins.playerName }}
+          <button class="copy" (click)="copy(ins.playerName)">
+            {{ copied() === ins.playerName ? 'הועתק' : 'העתק' }}
+          </button>
+        </p>
+        <p class="small">פלטפורמה: <strong>{{ j.orderItem.platform.name['he'] || j.orderItem.platform.name['en'] }}</strong></p>
         <p class="muted small">
           חפש את הקלף במחיר ה-BIN המדויק וקנה אותו. סה"כ יסופק ללקוח:
           <strong>{{ ins.deliveredCoins | number }}</strong> קוינס.
@@ -68,7 +74,12 @@ import { MoneyPipe } from '../ui/money.pipe';
             <tbody>
               <tr *ngFor="let trade of ins.trades">
                 <td>{{ trade.sequence }}</td>
-                <td><code class="bin">{{ trade.binPrice | number }}</code></td>
+                <td>
+                  <code class="bin">{{ trade.binPrice | number }}</code>
+                  <button class="copy" (click)="copy('' + trade.binPrice)">
+                    {{ copied() === '' + trade.binPrice ? 'הועתק' : 'העתק' }}
+                  </button>
+                </td>
                 <td>{{ trade.netCoins | number }}</td>
               </tr>
             </tbody>
@@ -109,7 +120,7 @@ import { MoneyPipe } from '../ui/money.pipe';
           <button (click)="run(api.claim(j.id))" [disabled]="busy() || !!j.operatorId">
             קח את העבודה
           </button>
-          <button (click)="run(api.release(j.id))" [disabled]="busy() || j.status !== 'PROCESSING'">
+          <button (click)="run(api.release(j.id))" [disabled]="busy() || !j.operatorId || (j.status !== 'PROCESSING' && j.status !== 'READY')">
             שחרר
           </button>
         </div>
@@ -260,6 +271,7 @@ import { MoneyPipe } from '../ui/money.pipe';
       .buy-status.waiting { background: var(--surface-2); font-weight: 600; }
       .buy .player { font-size: 1.4rem; font-weight: 800; margin: 0.2rem 0; }
       .buy .bin { font-size: 1.05rem; font-weight: 700; }
+      .copy { padding: 0.15rem 0.6rem; font-size: 0.8rem; font-weight: 400; }
       .issued { margin-top: 0.8rem; }
       .fail-reason { margin-top: 1.2rem; }
       dl { margin: 0; }
@@ -281,6 +293,9 @@ export class JobPage {
   readonly plan = signal<TradePlan | null>(null);
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
+
+  /** The value last copied, so its own button can say so. */
+  readonly copied = signal('');
 
   readonly checkoutValues = computed(() =>
     Object.entries(this.job()?.order.checkoutValues ?? {}).map(
@@ -309,6 +324,14 @@ export class JobPage {
       },
       error: (error: Error) => this.error.set(error.message),
     });
+  }
+
+  /** Plain digits for a price: the game's search field rejects separators. */
+  copy(value: string): void {
+    void navigator.clipboard.writeText(value).then(
+      () => this.copied.set(value),
+      () => this.error.set('ההעתקה נחסמה בדפדפן. אפשר לסמן ולהעתיק ידנית.'),
+    );
   }
 
   /** Recomputes the listing plan on the server, so the panel never guesses the price. */

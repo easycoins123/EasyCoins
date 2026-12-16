@@ -10,8 +10,8 @@ import { MoneyPipe } from '../ui/money.pipe';
 /**
  * The work queue and the numbers above it.
  *
- * Oldest first, because the customer who has waited longest is the one closest
- * to asking for their money back. Nothing polls on a timer: a queue that
+ * Cards ready to buy come first, then oldest first, because the customer who has
+ * waited longest is the one closest to asking for their money back. Nothing polls on a timer: a queue that
  * reorders itself under an operator's cursor is worse than one they refresh.
  */
 @Component({
@@ -20,6 +20,10 @@ import { MoneyPipe } from '../ui/money.pipe';
   imports: [FormsModule, RouterLink, DatePipe, NgClass, NgFor, NgIf, StatusPillComponent, MoneyPipe],
   template: `
     <section class="stats">
+      <div class="card stat" [ngClass]="{ go: (stats()?.ready ?? 0) > 0 }">
+        <span class="muted">מוכן לרכישה</span>
+        <strong>{{ stats()?.ready ?? 0 }}</strong>
+      </div>
       <div class="card stat">
         <span class="muted">ממתין לטיפול</span>
         <strong>{{ stats()?.open ?? '—' }}</strong>
@@ -51,6 +55,7 @@ import { MoneyPipe } from '../ui/money.pipe';
         סטטוס
         <select [(ngModel)]="status" (change)="load()">
           <option value="">פתוח (ברירת מחדל)</option>
+          <option value="READY">מוכן לרכישה</option>
           <option value="PENDING">ממתין</option>
           <option value="PROCESSING">בטיפול</option>
           <option value="WAITING_FOR_CUSTOMER">ממתין ללקוח</option>
@@ -72,6 +77,9 @@ import { MoneyPipe } from '../ui/money.pipe';
       <button (click)="load()" [disabled]="busy()">
         {{ busy() ? 'טוען…' : 'רענון' }}
       </button>
+
+      <button (click)="testAlert()">בדיקת התראה לטלפון</button>
+      <span class="muted small" role="status">{{ alertResult() }}</span>
     </section>
 
     <p class="error" *ngIf="error() as message">{{ message }}</p>
@@ -86,27 +94,31 @@ import { MoneyPipe } from '../ui/money.pipe';
             <th>אופרטור</th>
             <th>סכום</th>
             <th>נפתח</th>
+            <th>ממתין לנו</th>
             <th></th>
           </tr>
         </thead>
         <tbody>
-          <tr *ngFor="let job of jobs(); trackBy: byId">
+          <tr *ngFor="let job of jobs(); trackBy: byId" [ngClass]="{ ready: job.status === 'READY' }">
               <td>
                 <a [routerLink]="['/jobs', job.id]">{{ job.order.orderNumber }}</a>
                 <div class="muted small">{{ job.order.contactEmail }}</div>
               </td>
               <td>
                 {{ job.orderItem.displayName['he'] || job.orderItem.displayName['en'] }}
-                <div class="muted small">× {{ job.orderItem.quantity }}</div>
+                <div class="muted small">
+                  × {{ job.orderItem.quantity }} · {{ job.orderItem.platform.name['he'] || job.orderItem.platform.name['en'] }}
+                </div>
               </td>
               <td><admin-status-pill [status]="job.status" /></td>
               <td>{{ job.operatorId ?? '—' }}</td>
               <td>{{ job.order.totalMinor | money: job.order.currency }}</td>
               <td class="muted small">{{ job.createdAt | date: 'dd/MM HH:mm' }}</td>
+              <td>{{ waited(job) }}</td>
             <td><a [routerLink]="['/jobs', job.id]">פתח</a></td>
           </tr>
           <tr *ngIf="jobs().length === 0">
-            <td colspan="7" class="muted empty">
+            <td colspan="8" class="muted empty">
               {{ busy() ? 'טוען…' : 'אין עבודות שמתאימות לסינון.' }}
             </td>
           </tr>
@@ -137,6 +149,12 @@ import { MoneyPipe } from '../ui/money.pipe';
       }
       .stat.alert strong {
         color: var(--danger);
+      }
+      .stat.go strong {
+        color: var(--ok, #2e7d32);
+      }
+      tr.ready {
+        background: rgba(46, 125, 50, 0.14);
       }
       .filters {
         display: flex;
@@ -175,16 +193,43 @@ export class QueuePage {
   status = '';
   orderId = '';
   unclaimed = false;
+  private loadedAt = Date.now();
 
   readonly jobs = signal<QueueJob[]>([]);
   readonly stats = signal<Stats | null>(null);
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
 
+  readonly alertResult = signal('');
+
   readonly byId = (_: number, job: QueueJob) => job.id;
 
   constructor() {
     this.load();
+  }
+
+  /** How long a listed card has been waiting for us, as of the last refresh. */
+  waited(job: QueueJob): string {
+    if (job.status !== 'READY' || !job.readyAt) {
+      return '';
+    }
+    const minutes = Math.max(0, Math.floor((this.loadedAt - Date.parse(job.readyAt)) / 60_000));
+    return minutes < 60 ? `${minutes} דק׳` : `${Math.floor(minutes / 60)} ש׳ ${minutes % 60} דק׳`;
+  }
+
+  testAlert(): void {
+    this.alertResult.set('שולח…');
+    this.api.testAlert().subscribe({
+      next: ({ configured, sent }) =>
+        this.alertResult.set(
+          sent
+            ? 'נשלח. בדקו את הטלפון.'
+            : configured
+              ? 'השליחה לטלגרם נכשלה. בדקו את הטוקן ואת מזהה הקבוצה.'
+              : 'ההתראות עדיין לא מוגדרות בשרת.',
+        ),
+      error: (error: Error) => this.alertResult.set(error.message),
+    });
   }
 
   load(): void {
@@ -204,6 +249,7 @@ export class QueuePage {
       })
       .subscribe({
         next: (page) => {
+          this.loadedAt = Date.now();
           this.jobs.set(page.items);
           this.busy.set(false);
         },

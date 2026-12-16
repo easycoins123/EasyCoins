@@ -6,6 +6,7 @@ import { RateLimitService } from '../../common/rate-limit/rate-limit.service';
 import { APP_CONFIG } from '../../config/config.module';
 import { AppConfig } from '../../config/environment';
 import { PrismaService } from '../../database/prisma.service';
+import { OperatorAlertService } from '../fulfillment/operator-alert.service';
 import { CustomCoinsService } from '../growth/custom-coins.service';
 import { RewardsService } from '../growth/rewards.service';
 import { InventoryService } from '../orders/inventory.service';
@@ -25,6 +26,7 @@ export interface SweepResult {
   readonly rewardsRevoked: number;
   readonly rewardsReleased: number;
   readonly customOffersRetired: number;
+  readonly operatorAlertsSent: number;
 }
 
 /**
@@ -54,6 +56,7 @@ export class HousekeepingService implements OnModuleInit, OnApplicationShutdown 
     private readonly rateLimit: RateLimitService,
     private readonly rewards: RewardsService,
     private readonly customCoins: CustomCoinsService,
+    private readonly alerts: OperatorAlertService,
     private readonly logger: AppLogger,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
@@ -140,6 +143,10 @@ export class HousekeepingService implements OnModuleInit, OnApplicationShutdown 
     const ledger = await this.rewards.reconcile(now);
     const customOffersRetired = await this.customCoins.pruneStale(now);
 
+    // Last, because it is the only step that leaves the building: a slow chat
+    // service must not hold up stock and payments.
+    const operatorAlertsSent = await this.alerts.sendDue(now);
+
     const result: SweepResult = {
       reservationsReleased,
       paymentsExpired: expiry.intents,
@@ -151,11 +158,13 @@ export class HousekeepingService implements OnModuleInit, OnApplicationShutdown 
       rewardsRevoked: ledger.revoked,
       rewardsReleased: ledger.released,
       customOffersRetired,
+      operatorAlertsSent,
     };
 
     const touched =
       reservationsReleased + expiry.intents + checkouts.count + idempotencyKeysPruned
-      + ledger.expired + ledger.revoked + ledger.released + customOffersRetired;
+      + ledger.expired + ledger.revoked + ledger.released + customOffersRetired
+      + operatorAlertsSent;
     if (touched > 0) {
       this.logger.info('housekeeping sweep', { ...result });
     }

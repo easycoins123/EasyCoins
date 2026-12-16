@@ -3,6 +3,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
 
 import { createApp } from '../../src/main';
+import { OperatorAlertService } from '../../src/modules/fulfillment/operator-alert.service';
 
 /**
  * The operator API and the fulfillment state machine, against a real server and
@@ -33,6 +34,9 @@ describe('fulfillment and the operator API', () => {
     process.env.CORS_ALLOWED_ORIGINS = 'http://localhost:4200';
     process.env.OTP_DEV_ECHO = 'true';
     process.env.ADMIN_TOKENS = `yuval:${YUVAL},dekel:${DEKEL}`;
+    process.env.TELEGRAM_BOT_TOKEN = 'test-bot-token';
+    process.env.TELEGRAM_CHAT_ID = '-100123';
+    process.env.ADMIN_BASE_URL = 'https://admin.example.com/';
 
     app = await createApp();
     await app.init();
@@ -45,13 +49,24 @@ describe('fulfillment and the operator API', () => {
     offerId = offer.id;
   });
 
+  /** Stands in for Telegram. No test here may reach the real one. */
+  let telegram: jest.SpyInstance;
+  const alertTexts = () =>
+    telegram.mock.calls.map(([, init]) => JSON.parse((init as RequestInit).body as string).text as string);
+
   beforeEach(async () => {
     await prisma.rateLimitCounter.deleteMany({});
+    telegram = jest.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('{}'));
   });
+
+  afterEach(() => telegram.mockRestore());
 
   afterAll(async () => {
     await app?.close();
     await prisma.$disconnect();
+    delete process.env.TELEGRAM_BOT_TOKEN;
+    delete process.env.TELEGRAM_CHAT_ID;
+    delete process.env.ADMIN_BASE_URL;
   });
 
   const post = (path: string, body: object, cookie?: string, idempotencyKey?: string) => {
@@ -479,6 +494,90 @@ describe('fulfillment and the operator API', () => {
 
       const stored = await prisma.fulfillment.findUniqueOrThrow({ where: { id: fulfillmentId } });
       expect(stored.status).toBe('WAITING_FOR_CUSTOMER');
+    });
+  });
+
+  describe('operator alerts', () => {
+    async function listedOrder() {
+      const order = await paidOrder();
+      await asOperator('post', `/admin/fulfillments/${order.fulfillmentId}/claim`).send({}).expect(200);
+      await asOperator('post', `/admin/fulfillments/${order.fulfillmentId}/trade-instruction`)
+        .send({ playerName: 'Tom & <Jerry>', coins: 100_000 })
+        .expect(200);
+      await post(`/orders/${order.orderId}/mark-listed`, {}, order.cookie).expect(200);
+      return order;
+    }
+    const pollOrder = (orderId: string, cookie: string) =>
+      request(app.getHttpServer()).get(`/api/v1/orders/${orderId}`).set('Cookie', cookie).expect(200);
+
+    it('sends the card, price and link once, and no customer detail', async () => {
+      const { orderId, fulfillmentId, cookie } = await listedOrder();
+      await post(`/orders/${orderId}/mark-listed`, {}, cookie).expect(200);
+      await pollOrder(orderId, cookie);
+
+      expect(alertTexts()).toHaveLength(1);
+      const [text] = alertTexts();
+      expect(text).toContain('Tom &amp; &lt;Jerry&gt;');
+      expect(text).toContain(`https://admin.example.com/jobs/${fulfillmentId}`);
+      expect(text).toMatch(/BIN: <code>\d+<\/code>/);
+      expect(text).not.toContain('buyer@example.com');
+    });
+
+    it('reminds once when the card is still not bought ten minutes later', async () => {
+      const { orderId, fulfillmentId, cookie } = await listedOrder();
+      const earlier = new Date(Date.now() - 11 * 60 * 1000);
+      await prisma.fulfillment.update({
+        where: { id: fulfillmentId },
+        data: { readyAt: earlier, readyAlertedAt: earlier },
+      });
+
+      await pollOrder(orderId, cookie);
+      await pollOrder(orderId, cookie);
+
+      expect(alertTexts()).toHaveLength(2);
+      expect(alertTexts()[1]).toContain('11 דקות');
+    });
+
+    it('never fails the customer when Telegram is down, and still owes the alert', async () => {
+      telegram.mockRejectedValue(new Error('network'));
+      const { orderId, fulfillmentId } = await listedOrder();
+
+      const stored = await prisma.fulfillment.findUniqueOrThrow({ where: { id: fulfillmentId } });
+      expect(stored.status).toBe('READY');
+      expect(stored.readyAlertedAt).toBeNull();
+
+      telegram.mockImplementation(async () => new Response('{}'));
+      expect(await app.get(OperatorAlertService, { strict: false }).sendDue(new Date(), orderId)).toBe(1);
+    });
+
+    it('does not ask anyone to buy for a refunded order', async () => {
+      telegram.mockRejectedValue(new Error('network'));
+      const { orderId } = await listedOrder();
+      await prisma.order.update({ where: { id: orderId }, data: { status: 'REFUNDED' } });
+
+      telegram.mockImplementation(async () => new Response('{}'));
+      expect(await app.get(OperatorAlertService, { strict: false }).sendDue(new Date(), orderId)).toBe(0);
+    });
+
+    it('lets an operator test the channel, and nobody else', async () => {
+      await post('/admin/alerts/test', {}).expect(401);
+      const response = await asOperator('post', '/admin/alerts/test').send({}).expect(200);
+      expect(response.body).toEqual({ configured: true, sent: true });
+    });
+
+    it('puts ready cards first in the queue and lets one operator hold one', async () => {
+      const { fulfillmentId } = await listedOrder();
+      const queue = await asOperator('get', '/admin/fulfillments?limit=1').expect(200);
+      expect(queue.body.items[0].status).toBe('READY');
+
+      const path = `/admin/fulfillments/${fulfillmentId}`;
+      await asOperator('post', `${path}/release`).send({}).expect(200);
+      await asOperator('post', `${path}/claim`, DEKEL).send({}).expect(200);
+      await asOperator('post', `${path}/claim`, YUVAL).send({}).expect(409);
+
+      const stored = await prisma.fulfillment.findUniqueOrThrow({ where: { id: fulfillmentId } });
+      expect(stored.status).toBe('READY');
+      expect(stored.operatorId).toBe('dekel');
     });
   });
 

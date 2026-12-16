@@ -1,6 +1,6 @@
 import { Routes } from '@angular/router';
 import { inject } from '@angular/core';
-import { Router } from '@angular/router';
+import { ActivatedRouteSnapshot, Router, RouterStateSnapshot } from '@angular/router';
 
 import { TokenStore } from './auth/token.store';
 
@@ -11,11 +11,12 @@ import { TokenStore } from './auth/token.store';
  * which rejects every request without a valid token. A route guard protects
  * nothing on its own: the code is already in the browser by the time it runs.
  */
-const requireToken = () => {
+const requireToken = (_: ActivatedRouteSnapshot, state: RouterStateSnapshot) => {
   if (inject(TokenStore).isSignedIn()) {
     return true;
   }
-  return inject(Router).createUrlTree(['/sign-in']);
+  // Remembered, so a link opened from a phone alert still lands on its job.
+  return inject(Router).createUrlTree(['/sign-in'], { queryParams: { next: state.url } });
 };
 
 export const routes: Routes = [

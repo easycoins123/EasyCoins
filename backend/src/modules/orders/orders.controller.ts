@@ -15,6 +15,7 @@ import type { Request, Response } from 'express';
 import { PrismaService } from '../../database/prisma.service';
 import { SessionService } from '../customers/session.service';
 import { FulfillmentService } from '../fulfillment/fulfillment.service';
+import { OperatorAlertService } from '../fulfillment/operator-alert.service';
 import { OrderAccessService } from './order-access.service';
 import { ORDER_INCLUDE, OrderCreationService } from './order-creation.service';
 import { CreateOrderDto } from './dto/create-order.dto';
@@ -39,6 +40,7 @@ export class OrdersController {
     private readonly access: OrderAccessService,
     private readonly creation: OrderCreationService,
     private readonly fulfillment: FulfillmentService,
+    private readonly alerts: OperatorAlertService,
   ) {}
 
   /**
@@ -87,6 +89,9 @@ export class OrdersController {
       include: ORDER_INCLUDE,
     });
 
+    // The waiting customer's poll doubles as the clock for late reminders.
+    await this.alerts.nudge(orderId, order.fulfillments);
+
     return toOrderResponse(order as OrderWithRelations);
   }
 
@@ -127,6 +132,8 @@ export class OrdersController {
       where: { id: orderId },
       include: ORDER_INCLUDE,
     });
+
+    await this.alerts.nudge(orderId, order.fulfillments);
 
     return toOrderResponse(order as OrderWithRelations);
   }
