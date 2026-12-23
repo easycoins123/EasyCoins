@@ -59,10 +59,10 @@ export const FULFILLMENT_DESCRIPTORS: readonly FulfillmentDescriptor[] = [
   },
   {
     method: 'MANUAL_DELIVERY',
-    label: { he: 'אספקה ידנית', en: 'Manual delivery' },
+    label: { he: 'העברה דרך המרקט', en: 'Transfer-market delivery' },
     description: {
-      he: 'נציג שלנו מבצע את האספקה באופן ידני ומעדכן אתכם בדף ההזמנה.',
-      en: 'A member of our team delivers this manually and updates you on the order page.',
+      he: 'אחרי התשלום תקבלו שחקן ומחיר מדויק. מעלים אותו למרקט, נציג שלנו קונה אותו והקוינס אצלכם. בלי סיסמה.',
+      en: 'After paying you get a player and an exact price. List it on the market, our team buys it and the coins are yours. No password.',
     },
     etaMinutesMin: 5,
     etaMinutesMax: 30,

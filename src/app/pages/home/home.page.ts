@@ -161,8 +161,8 @@ interface Reason { readonly icon: IconName; readonly title: string; readonly not
             <li class="step tt-plate" ttReveal="3">
               <span class="step__num">03</span>
               <div class="step__art step__art--coins"><tt-coin-art variant="bundle" [amount]="1000000" tier="elite"></tt-coin-art></div>
-              <h3>קבלו את הקוינס</h3>
-              <p>עוקבים אחרי הסטטוס בדף ההזמנה, מהתשלום ועד האספקה.</p>
+              <h3>מעלים קלף, מקבלים קוינס</h3>
+              <p>בדף ההזמנה מופיעים שחקן ומחיר מדויק. מעלים אותו למרקט, ונציג שלנו קונה אותו. בלי סיסמה ובלי לתת גישה לחשבון.</p>
               <p class="step__data" *ngIf="vm.delivery as delivery"><tt-icon name="delivery" [size]="14"></tt-icon> {{ delivery | t }}</p>
             </li>
           </ol>

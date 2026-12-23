@@ -175,10 +175,10 @@ export const FULFILLMENT_DESCRIPTORS: readonly FulfillmentDescriptor[] = [
   },
   {
     method: FulfillmentMethod.ManualDelivery,
-    label: localized('אספקה ידנית', 'Manual delivery'),
+    label: localized('העברה דרך המרקט', 'Transfer-market delivery'),
     description: localized(
-      'נציג שלנו מבצע את האספקה באופן ידני ומעדכן אתכם בדף ההזמנה.',
-      'A member of our team delivers this manually and updates you on the order page.',
+      'אחרי התשלום תקבלו שחקן ומחיר מדויק. מעלים אותו למרקט, נציג שלנו קונה אותו והקוינס אצלכם. בלי סיסמה.',
+      'After paying you get a player and an exact price. List it on the market, our team buys it and the coins are yours. No password.',
     ),
     etaMinutesMin: 5,
     etaMinutesMax: 30,

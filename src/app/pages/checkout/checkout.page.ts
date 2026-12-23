@@ -200,8 +200,8 @@ import { FIELD_HELP, validateLocally } from './checkout-validation';
               <!-- What happens next, after the action, for whoever wants to know. -->
               <ol class="next" aria-label="מה קורה אחרי התשלום">
                 <li><span class="next__glyph" aria-hidden="true"><tt-icon name="shield" [size]="18"></tt-icon></span><span><strong>תשלום מאובטח</strong><span class="tt-faint">פרטי האשראי עוברים לספק הסליקה ולא נשמרים אצלנו.</span></span></li>
-                <li><span class="next__glyph" aria-hidden="true"><tt-icon name="truck" [size]="18"></tt-icon></span><span><strong>דף מעקב אישי</strong><span class="tt-faint">נפתח מיד אחרי התשלום, עם מספר הזמנה, ונשלח גם למייל.</span></span></li>
-                <li><span class="next__glyph" aria-hidden="true"><tt-icon name="coins" [size]="18"></tt-icon></span><span><strong>אספקה ועדכון</strong><span class="tt-faint">הסטטוס מתעדכן בדף ההזמנה עד שהקוינס אצלכם.</span></span></li>
+                <li><span class="next__glyph" aria-hidden="true"><tt-icon name="truck" [size]="18"></tt-icon></span><span><strong>דף מעקב אישי</strong><span class="tt-faint">נפתח מיד אחרי התשלום, עם מספר הזמנה. שמרו את הקישור.</span></span></li>
+                <li><span class="next__glyph" aria-hidden="true"><tt-icon name="coins" [size]="18"></tt-icon></span><span><strong>מעלים קלף אחד</strong><span class="tt-faint">בדף ההזמנה תקבלו שחקן ומחיר מדויק. מעלים אותו למרקט ולוחצים "העליתי". נציג שלנו קונה אותו והקוינס אצלכם.</span></span></li>
               </ol>
             </form>
           </section>
