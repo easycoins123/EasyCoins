@@ -30,7 +30,7 @@ export interface QueueJob {
   readonly createdAt: string;
   /** When the customer said the card is listed. Null until they do. */
   readonly readyAt: string | null;
-  readonly customerInstruction: (TradePlan & { playerName: string; kind: string }) | null;
+  readonly customerInstruction: (TradePlan & { playerName: string; kind: string; returnReason?: { he: string } }) | null;
   readonly failureReason: { he?: string; en?: string } | null;
   readonly order: {
     readonly orderNumber: string;
@@ -100,6 +100,11 @@ export class AdminApi {
     return this.get<QueueJob>(`/fulfillments/${id}`);
   }
 
+  /** The next card to buy, leaving out the ones passed over. Claims nothing. */
+  nextWork(skip: readonly string[]): Observable<{ job: QueueJob | null; remaining: number }> {
+    return this.get('/work/next', new HttpParams().set('skip', skip.join(',')));
+  }
+
   previewTrades(coins: number): Observable<TradePlan> {
     return this.get<TradePlan>('/trade-preview', new HttpParams().set('coins', String(coins)));
   }
@@ -122,6 +127,10 @@ export class AdminApi {
 
   fail(id: string, reason: { he: string; en?: string }) {
     return this.post(`/fulfillments/${id}/fail`, { reason });
+  }
+
+  returnToCustomer(id: string, he: string) {
+    return this.post(`/fulfillments/${id}/return`, { reason: { he } });
   }
 
   retry(id: string) {

@@ -265,6 +265,7 @@ describe('mappers: payment and orders', () => {
         requestedCoins: 250_000,
         deliveredCoins: 250_800,
         trades: [{ sequence: 1, binPrice: 264_000, netCoins: 250_800 }],
+        returnReason: { he: 'לא מצאנו את הקלף' },
       },
     }));
     expect(fulfillment.instruction).toEqual({
@@ -274,6 +275,7 @@ describe('mappers: payment and orders', () => {
       deliveredCoins: 250_800,
       trades: [{ sequence: 1, binPrice: 264_000, netCoins: 250_800 }],
       note: undefined,
+      returnReason: { he: 'לא מצאנו את הקלף' },
     });
   });
 

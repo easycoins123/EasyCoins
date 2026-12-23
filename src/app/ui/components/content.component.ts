@@ -312,7 +312,7 @@ export class DeliveryPayloadComponent {
 @Component({
   selector: 'tt-delivery-instruction',
   standalone: true,
-  imports: [CommonModule, IconComponent],
+  imports: [CommonModule, IconComponent, LocalizePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="ins" *ngIf="instruction as ins">
@@ -329,6 +329,12 @@ export class DeliveryPayloadComponent {
         <span class="bar__fill" [style.inline-size.%]="percent"></span>
       </div>
       <p class="bar__meta">{{ deliveredSoFar | number }} / {{ ins.deliveredCoins | number }} ({{ percent }}%)</p>
+
+      <!-- We looked and could not buy it: say so before repeating the steps. -->
+      <div class="returned" role="alert" *ngIf="!isBuying && ins.returnReason as reason">
+        <strong>צריך להעלות את הקלף שוב</strong>
+        <p>{{ reason | t }}</p>
+      </div>
 
       <!-- The three steps, side by side on desktop, stacked on phone. -->
       <ol class="grid">
@@ -418,6 +424,8 @@ export class DeliveryPayloadComponent {
     @keyframes spin { to { transform: rotate(360deg); } }
     .warn { margin: var(--tt-space-4) 0 var(--tt-space-2); display: flex; gap: 8px; align-items: flex-start; padding: var(--tt-space-3); border: 1px solid var(--tt-gold-600); border-radius: var(--tt-radius-sm); background: rgba(212, 180, 106, 0.08); font-size: var(--tt-text-sm); line-height: var(--tt-leading); }
     .warn tt-icon { color: var(--tt-gold-400); flex: none; margin-block-start: 2px; }
+    .returned { margin: 0 0 var(--tt-space-4); padding: var(--tt-space-3); border: 1px solid var(--tt-danger, #ef4444); border-radius: var(--tt-radius-sm); color: var(--tt-text); }
+    .returned p { margin: 4px 0 0; font-size: var(--tt-text-sm); line-height: var(--tt-leading); }
     .ins__note { margin: 0 0 var(--tt-space-2); color: var(--tt-text-muted); font-size: var(--tt-text-sm); }
     .ins__safe { margin: 0; display: flex; align-items: center; gap: 6px; font-size: var(--tt-text-sm); color: var(--tt-text-muted); }
     .ins__safe tt-icon { color: var(--tt-success); }

@@ -336,6 +336,7 @@ export interface CustomerInstructionDto {
   readonly deliveredCoins?: number;
   readonly trades?: readonly TradeListingDto[] | null;
   readonly note?: string | null;
+  readonly returnReason?: LocalizedTextDto | null;
 }
 
 export interface FulfillmentDto {

@@ -43,7 +43,7 @@ const ALLOWED_TRANSITIONS: Readonly<Record<FulfillmentStatus, readonly Fulfillme
 };
 
 /** Order states in which delivering is legitimate. */
-const DELIVERABLE_ORDER_STATES = ['PAID', 'PROCESSING', 'FULFILLMENT_PENDING', 'FULFILLMENT_PROCESSING'] as const;
+export const DELIVERABLE_ORDER_STATES = ['PAID', 'PROCESSING', 'FULFILLMENT_PENDING', 'FULFILLMENT_PROCESSING'] as const;
 
 /**
  * Fulfillment states ordered least to most advanced.
@@ -62,6 +62,36 @@ const PROGRESS_ORDER: readonly FulfillmentStatus[] = [
   'READY',
   'DELIVERED',
 ];
+
+/** What the operator screens need about a job. */
+export const QUEUE_INCLUDE = {
+  order: {
+    select: {
+      id: true,
+      orderNumber: true,
+      status: true,
+      contactEmail: true,
+      totalMinor: true,
+      currency: true,
+      createdAt: true,
+      // The operator needs the customer's answers to do the job: which
+      // platform, which public handle. The vocabulary that fills this
+      // has no credential key, so there is nothing sensitive to leak.
+      checkoutValues: true,
+    },
+  },
+  orderItem: {
+    select: {
+      id: true,
+      offerId: true,
+      displayName: true,
+      displayVariant: true,
+      quantity: true,
+      fulfillmentMethod: true,
+      platform: { select: { name: true } },
+    },
+  },
+} satisfies Prisma.FulfillmentInclude;
 
 export interface Operator {
   readonly name: string;
@@ -136,34 +166,7 @@ export class FulfillmentService {
           : { createdAt: 'asc' },
         take: filters.limit,
         skip: filters.offset,
-        include: {
-          order: {
-            select: {
-              id: true,
-              orderNumber: true,
-              status: true,
-              contactEmail: true,
-              totalMinor: true,
-              currency: true,
-              createdAt: true,
-              // The operator needs the customer's answers to do the job: which
-              // platform, which public handle. The vocabulary that fills this
-              // has no credential key, so there is nothing sensitive to leak.
-              checkoutValues: true,
-            },
-          },
-          orderItem: {
-            select: {
-              id: true,
-              offerId: true,
-              displayName: true,
-              displayVariant: true,
-              quantity: true,
-              fulfillmentMethod: true,
-              platform: { select: { name: true } },
-            },
-          },
-        },
+        include: QUEUE_INCLUDE,
       }),
       this.prisma.fulfillment.count({ where }),
     ]);

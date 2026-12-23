@@ -3,6 +3,7 @@ import { Module } from '@nestjs/common';
 import { AutoFulfillmentService } from './auto-fulfillment.service';
 import { FulfillmentService } from './fulfillment.service';
 import { OperatorAlertService } from './operator-alert.service';
+import { OperatorWorkService } from './operator-work.service';
 
 /**
  * Fulfillment has no controller of its own.
@@ -13,7 +14,7 @@ import { OperatorAlertService } from './operator-alert.service';
  * into disagreeing about what a delivered order is.
  */
 @Module({
-  providers: [FulfillmentService, AutoFulfillmentService, OperatorAlertService],
-  exports: [FulfillmentService, AutoFulfillmentService, OperatorAlertService],
+  providers: [FulfillmentService, AutoFulfillmentService, OperatorAlertService, OperatorWorkService],
+  exports: [FulfillmentService, AutoFulfillmentService, OperatorAlertService, OperatorWorkService],
 })
 export class FulfillmentModule {}

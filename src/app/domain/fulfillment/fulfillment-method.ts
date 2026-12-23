@@ -88,6 +88,8 @@ export interface CoinTradeInstruction {
   readonly deliveredCoins: number;
   readonly trades: readonly TradeListing[];
   readonly note?: string;
+  /** Why we handed the listing back, when we looked for the card and could not buy it. */
+  readonly returnReason?: LocalizedText;
 }
 
 export interface Fulfillment {

@@ -13,6 +13,7 @@ import { TokenStore } from './auth/token.store';
       <a routerLink="/" class="brand">EASYCOINS · תפעול</a>
       <nav class="links">
         <a routerLink="/">תור</a>
+        <a routerLink="/work">מסך קנייה</a>
         <a routerLink="/pricing">מחירים</a>
         <a routerLink="/pricing/codes">קודי יוצרים</a>
       </nav>

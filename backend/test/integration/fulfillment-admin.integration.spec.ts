@@ -581,6 +581,81 @@ describe('fulfillment and the operator API', () => {
     });
   });
 
+  describe('the one-card-at-a-time screen', () => {
+    beforeEach(async () => {
+      // Cards other tests left listed would otherwise be first in line.
+      await prisma.fulfillment.updateMany({ where: { status: 'READY' }, data: { status: 'CANCELLED' } });
+    });
+
+    /** A listed card nobody holds, which is how an automatically planned order arrives. */
+    async function listedCard() {
+      const order = await paidOrder();
+      const path = `/admin/fulfillments/${order.fulfillmentId}`;
+      await asOperator('post', `${path}/claim`).send({}).expect(200);
+      await asOperator('post', `${path}/trade-instruction`)
+        .send({ playerName: 'Test Card', coins: 100_000 })
+        .expect(200);
+      await post(`/orders/${order.orderId}/mark-listed`, {}, order.cookie).expect(200);
+      await asOperator('post', `${path}/release`).send({}).expect(200);
+      return { ...order, path };
+    }
+    const next = async (token = YUVAL, skip = '') =>
+      (await asOperator('get', `/admin/work/next?skip=${skip}`, token).expect(200)).body;
+    const reason = { reason: { he: 'לא מצאנו את הקלף במרקט' } };
+
+    it('offers the longest-waiting card, honours a skip, and hides a card someone else holds', async () => {
+      const first = await listedCard();
+      const second = await listedCard();
+
+      expect(await next()).toMatchObject({ remaining: 2, job: { id: first.fulfillmentId } });
+      expect((await next(YUVAL, first.fulfillmentId)).job.id).toBe(second.fulfillmentId);
+
+      await asOperator('post', `${second.path}/claim`).send({}).expect(200);
+      expect((await next(YUVAL)).job.id).toBe(second.fulfillmentId); // Their own card first.
+      expect(await next(DEKEL)).toMatchObject({ remaining: 1, job: { id: first.fulfillmentId } });
+    });
+
+    it('never offers a card on a refunded order', async () => {
+      const { orderId } = await listedCard();
+      await prisma.order.update({ where: { id: orderId }, data: { status: 'REFUNDED' } });
+      expect(await next()).toEqual({ job: null, remaining: 0 });
+    });
+
+    it('returns a missing card to the customer with the reason, and alerts again on the next listing', async () => {
+      const { orderId, fulfillmentId, cookie, path } = await listedCard();
+      await asOperator('post', `${path}/claim`).send({}).expect(200);
+      await asOperator('post', `${path}/return`).send(reason).expect(200);
+
+      const order = await request(app.getHttpServer())
+        .get(`/api/v1/orders/${orderId}`)
+        .set('Cookie', cookie)
+        .expect(200);
+      const shown = order.body.fulfillments.find((f: { id: string }) => f.id === fulfillmentId);
+      expect(shown.status).toBe('WAITING_FOR_CUSTOMER');
+      expect(shown.instruction.returnReason).toEqual(reason.reason);
+      expect(shown.instruction.playerName).toBe('Test Card');
+
+      const before = alertTexts().length;
+      await post(`/orders/${orderId}/mark-listed`, {}, cookie).expect(200);
+      expect(alertTexts()).toHaveLength(before + 1);
+      expect((await next()).job.id).toBe(fulfillmentId);
+
+      await asOperator('post', `${path}/claim`).send({}).expect(200);
+      await asOperator('post', `${path}/deliver`).send({ payload: { kind: 'TRADE' } }).expect(200);
+      const stored = await prisma.order.findUniqueOrThrow({ where: { id: orderId } });
+      expect(stored.status).toBe('FULFILLED');
+    });
+
+    it('lets only the operator holding the card return it', async () => {
+      const { path } = await listedCard();
+      await asOperator('post', `${path}/return`).send(reason).expect(409);
+      await asOperator('post', `${path}/claim`).send({}).expect(200);
+      await asOperator('post', `${path}/return`, DEKEL).send(reason).expect(409);
+      await asOperator('post', `${path}/return`).send({ reason: { he: '' } }).expect(422);
+      await request(app.getHttpServer()).get('/api/v1/admin/work/next').expect(401);
+    });
+  });
+
   describe('the dashboard', () => {
     it('counts open work', async () => {
       await paidOrder();

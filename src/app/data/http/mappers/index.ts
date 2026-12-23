@@ -529,6 +529,7 @@ function toInstruction(
       netCoins: trade.netCoins,
     })),
     note: dto.note ?? undefined,
+    returnReason: toOptionalLocalized(dto.returnReason),
   };
 }
 

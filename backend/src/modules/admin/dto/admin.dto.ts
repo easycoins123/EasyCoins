@@ -60,6 +60,15 @@ export class QueueQueryDto {
   offset?: number;
 }
 
+/** Asking for the next card to buy. */
+export class WorkNextQueryDto {
+  /** Comma-separated job ids this operator passed over for now. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(4_000)
+  skip?: string;
+}
+
 /**
  * Issuing the transfer-market instruction for a coin order.
  *
@@ -112,6 +121,7 @@ export class MarkDeliveredDto {
   payload!: Record<string, unknown>;
 }
 
+/** A reason the customer is shown: for a failure, or for a card handed back to them. */
 export class MarkFailedDto {
   @ValidateNested()
   @Type(() => LocalizedTextDto)

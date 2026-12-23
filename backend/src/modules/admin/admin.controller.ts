@@ -15,6 +15,7 @@ import type { Request } from 'express';
 import { PrismaService } from '../../database/prisma.service';
 import { FulfillmentService } from '../fulfillment/fulfillment.service';
 import { OperatorAlertService } from '../fulfillment/operator-alert.service';
+import { OperatorWorkService } from '../fulfillment/operator-work.service';
 import { planCoinTrades } from '../fulfillment/coin-trade';
 import { AdminAuthGuard } from './admin-auth.guard';
 import {
@@ -22,6 +23,7 @@ import {
   MarkDeliveredDto,
   MarkFailedDto,
   QueueQueryDto,
+  WorkNextQueryDto,
 } from './dto/admin.dto';
 
 /**
@@ -43,6 +45,7 @@ export class AdminController {
     private readonly prisma: PrismaService,
     private readonly fulfillment: FulfillmentService,
     private readonly alerts: OperatorAlertService,
+    private readonly work: OperatorWorkService,
   ) {}
 
   /** Numbers for the dashboard: what is waiting, what is late, what came in today. */
@@ -118,6 +121,12 @@ export class AdminController {
     return { items: rows, total, limit: query.limit ?? 50, offset: query.offset ?? 0 };
   }
 
+  /** The next card to buy for this operator. Reads only; claiming is a separate act. */
+  @Get('work/next')
+  async nextWork(@Query() query: WorkNextQueryDto, @Req() request: Request) {
+    return this.work.next(operatorOf(request), (query.skip ?? '').split(',').filter(Boolean));
+  }
+
   /** One job with its full event history, for working it or for answering a dispute. */
   @Get('fulfillments/:id')
   async detail(@Param('id') id: string) {
@@ -174,6 +183,21 @@ export class AdminController {
   @HttpCode(200)
   async fail(@Param('id') id: string, @Body() body: MarkFailedDto, @Req() request: Request) {
     return this.fulfillment.markFailed(
+      id,
+      { he: body.reason.he, en: body.reason.en },
+      operatorOf(request),
+    );
+  }
+
+  /** The card is not on the market as instructed. The customer is told why and lists again. */
+  @Post('fulfillments/:id/return')
+  @HttpCode(200)
+  async returnToCustomer(
+    @Param('id') id: string,
+    @Body() body: MarkFailedDto,
+    @Req() request: Request,
+  ) {
+    return this.work.returnToCustomer(
       id,
       { he: body.reason.he, en: body.reason.en },
       operatorOf(request),

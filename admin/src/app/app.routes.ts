@@ -32,6 +32,12 @@ export const routes: Routes = [
     title: 'תור עבודה',
   },
   {
+    path: 'work',
+    canActivate: [requireToken],
+    loadComponent: () => import('./pages/work.page').then((m) => m.WorkPage),
+    title: 'מסך קנייה',
+  },
+  {
     path: 'jobs/:id',
     canActivate: [requireToken],
     loadComponent: () => import('./pages/job.page').then((m) => m.JobPage),
